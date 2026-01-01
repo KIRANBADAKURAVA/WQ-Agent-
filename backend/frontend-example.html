@@ -1,0 +1,191 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>ACE Session Manager - Frontend Example</title>
+    <style>
+        body {
+            font-family: Arial, sans-serif;
+            max-width: 800px;
+            margin: 0 auto;
+            padding: 20px;
+            background-color: #f5f5f5;
+        }
+        .container {
+            background: white;
+            padding: 30px;
+            border-radius: 10px;
+            box-shadow: 0 2px 10px rgba(0,0,0,0.1);
+        }
+        .btn {
+            background: #007bff;
+            color: white;
+            border: none;
+            padding: 10px 20px;
+            border-radius: 5px;
+            cursor: pointer;
+            margin: 5px;
+        }
+        .btn:hover { background: #0056b3; }
+        .btn-success { background: #28a745; }
+        .btn-success:hover { background: #1e7e34; }
+        .btn-danger { background: #dc3545; }
+        .btn-danger:hover { background: #c82333; }
+        .status {
+            padding: 10px;
+            margin: 10px 0;
+            border-radius: 5px;
+        }
+        .status-pending { background: #fff3cd; color: #856404; }
+        .status-success { background: #d4edda; color: #155724; }
+        .status-error { background: #f8d7da; color: #721c24; }
+    </style>
+</head>
+<body>
+    <div class="container">
+        <h1>ACE Session Manager</h1>
+        
+        <div>
+            <button class="btn" onclick="startSession()">Start Session</button>
+            <button class="btn btn-danger" onclick="endSession()">End Session</button>
+        </div>
+        
+        <div id="status" class="status">Ready to start session</div>
+        
+        <div id="biometric-section" style="display: none;">
+            <h3>Biometric Authentication Required</h3>
+            <p>Please complete biometric verification:</p>
+            <a id="biometric-link" href="#" target="_blank" rel="noopener noreferrer">
+                Click here to verify
+            </a>
+            <p>After completion, this will automatically detect success.</p>
+        </div>
+        
+        <div id="session-info" style="display: none;">
+            <h3>Session Information</h3>
+            <p><strong>Session ID:</strong> <span id="session-id"></span></p>
+            <p><strong>Status:</strong> <span id="session-status"></span></p>
+        </div>
+    </div>
+
+    <script>
+        let currentSessionId = null;
+        let pollingInterval = null;
+
+        async function startSession() {
+            showStatus('Starting session...', 'pending');
+            
+            try {
+                const response = await fetch('http://localhost:5000/api/session/start', {
+                    method: 'POST',
+                    headers: { 'Content-Type': 'application/json' }
+                });
+                
+                const data = await response.json();
+                
+                if (data.success) {
+                    currentSessionId = data.session_id;
+                    
+                    if (data.status === 'biometric_required') {
+                        showBiometricPrompt(data.biometric_url);
+                        startPollingBiometricStatus();
+                    } else if (data.status === 'authenticated') {
+                        showSessionInfo(data.session_id, 'authenticated');
+                        showStatus('Session started successfully!', 'success');
+                    }
+                } else {
+                    showStatus('Error: ' + data.error, 'error');
+                }
+            } catch (error) {
+                showStatus('Network error: ' + error.message, 'error');
+            }
+        }
+
+        function showBiometricPrompt(biometricUrl) {
+            document.getElementById('biometric-link').href = biometricUrl;
+            document.getElementById('biometric-section').style.display = 'block';
+            showStatus('Biometric authentication required. Click the link above.', 'pending');
+        }
+
+        function startPollingBiometricStatus() {
+            if (pollingInterval) clearInterval(pollingInterval);
+            
+            pollingInterval = setInterval(async () => {
+                try {
+                    const response = await fetch(`http://localhost:5000/api/session/check-biometric/${currentSessionId}`);
+                    const data = await response.json();
+                    
+                    if (data.success) {
+                        if (data.status === 'authenticated') {
+                            clearInterval(pollingInterval);
+                            showSessionInfo(currentSessionId, 'authenticated');
+                            showStatus('Biometric authentication completed!', 'success');
+                            document.getElementById('biometric-section').style.display = 'none';
+                        }
+                        // If still pending, continue polling
+                    } else {
+                        showStatus('Error checking status: ' + data.error, 'error');
+                    }
+                } catch (error) {
+                    console.error('Polling error:', error);
+                }
+            }, 2000); // Poll every 2 seconds
+        }
+
+        async function endSession() {
+            if (!currentSessionId) {
+                showStatus('No active session to end', 'error');
+                return;
+            }
+            
+            try {
+                const response = await fetch(`http://localhost:5000/api/session/end/${currentSessionId}`, {
+                    method: 'POST'
+                });
+                
+                const data = await response.json();
+                
+                if (data.success) {
+                    currentSessionId = null;
+                    if (pollingInterval) clearInterval(pollingInterval);
+                    document.getElementById('session-info').style.display = 'none';
+                    document.getElementById('biometric-section').style.display = 'none';
+                    showStatus('Session ended successfully', 'success');
+                } else {
+                    showStatus('Error ending session: ' + data.error, 'error');
+                }
+            } catch (error) {
+                showStatus('Network error: ' + error.message, 'error');
+            }
+        }
+
+        function showSessionInfo(sessionId, status) {
+            document.getElementById('session-id').textContent = sessionId;
+            document.getElementById('session-status').textContent = status;
+            document.getElementById('session-info').style.display = 'block';
+        }
+
+        function showStatus(message, type) {
+            const statusDiv = document.getElementById('status');
+            statusDiv.textContent = message;
+            statusDiv.className = 'status';
+            
+            if (type === 'pending') statusDiv.classList.add('status-pending');
+            if (type === 'success') statusDiv.classList.add('status-success');
+            if (type === 'error') statusDiv.classList.add('status-error');
+        }
+
+        // Clean up on page unload
+        window.addEventListener('beforeunload', () => {
+            if (currentSessionId) {
+                // Try to end session gracefully
+                fetch(`http://localhost:5000/api/session/end/${currentSessionId}`, {
+                    method: 'POST',
+                    keepalive: true
+                }).catch(() => {});
+            }
+        });
+    </script>
+</body>
+</html>
