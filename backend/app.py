@@ -14,6 +14,7 @@ logging.basicConfig(
 from controllers.session_controller import session_bp
 from controllers.ace_controller import ace_bp
 from controllers.health_controller import health_bp
+from controllers.chatbot_controller import chatbot_bp
 
 # Initialize Flask app
 app = Flask(__name__)
@@ -33,6 +34,7 @@ CORS(app, origins=[
 app.register_blueprint(session_bp)
 app.register_blueprint(ace_bp)
 app.register_blueprint(health_bp)
+app.register_blueprint(chatbot_bp)
 
 
 if __name__ == '__main__':

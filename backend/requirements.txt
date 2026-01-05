@@ -28,3 +28,7 @@ tzdata==2025.3
 urllib3==2.6.2
 Werkzeug==3.1.4
 zipp==3.23.0
+langchain
+langchain-openai
+langchain-community
+groq
