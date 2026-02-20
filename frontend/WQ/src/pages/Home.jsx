@@ -1,8 +1,8 @@
-import { useEffect, useState } from 'react'
+import { useEffect } from 'react'
 import axios from 'axios'
 import { useNavigate } from 'react-router-dom'
 import { useDispatch, useSelector } from 'react-redux'
-import { startSession, endSession, setSessionStatus, setMessage, setBiometricUrl } from '../store/slices/sessionSlice'
+import { startSession, endSession, verifyBiometric } from '../store/slices/sessionSlice'
 import '../App.css'
 
 // Configure axios to point to our backend
@@ -12,59 +12,20 @@ function Home() {
     const dispatch = useDispatch()
     const navigate = useNavigate()
     const { sessionId, sessionStatus, biometricUrl, message } = useSelector((state) => state.session)
-    const [isPolling, setIsPolling] = useState(false)
-    const [pollingInterval, setPollingInterval] = useState(null)
-
-    useEffect(() => {
-        return () => {
-            if (pollingInterval) {
-                clearInterval(pollingInterval)
-            }
-        }
-    }, [pollingInterval])
-
-    // Effect to start polling if biometric is pending and we aren't already polling
-    useEffect(() => {
-        if (sessionStatus === 'biometric_pending' && sessionId && !isPolling) {
-            startPolling(sessionId)
-        }
-    }, [sessionStatus, sessionId])
 
     const handleStartSession = () => {
         dispatch(startSession())
     }
 
-    const startPolling = (sid) => {
-        setIsPolling(true)
-        const interval = setInterval(async () => {
-            try {
-                const response = await axios.get(`/api/session/check-biometric/${sid}`)
-                if (response.data.success) {
-                    if (response.data.status === 'authenticated') {
-                        dispatch(setSessionStatus('authenticated'))
-                        dispatch(setMessage('Biometric authentication completed!'))
-                        dispatch(setBiometricUrl(null))
-                        setIsPolling(false)
-                        clearInterval(interval)
-                    }
-                }
-            } catch (error) {
-                console.error('Polling error:', error)
-            }
-        }, 2000) // Poll every 2 seconds
-
-        setPollingInterval(interval)
+    const handleBiometricDone = () => {
+        if (sessionId) {
+            dispatch(verifyBiometric(sessionId))
+        }
     }
 
     const handleEndSession = async () => {
         if (!sessionId) return
         dispatch(endSession(sessionId))
-        // Stop polling if active
-        if (pollingInterval) {
-            clearInterval(pollingInterval)
-            setPollingInterval(null)
-            setIsPolling(false)
-        }
     }
 
     const openBiometricLink = () => {
@@ -96,14 +57,13 @@ function Home() {
                         Status: {sessionStatus.replace('_', ' ').toUpperCase()}
                     </div>
                     <p className="message">{message}</p>
-                    {isPolling && <p className="polling">🔄 Checking authentication status...</p>}
                 </div>
 
                 <div className="actions-section">
                     <button
                         className="btn btn-primary"
                         onClick={handleStartSession}
-                        disabled={sessionStatus === 'connecting' || sessionStatus === 'biometric_pending'}
+                        disabled={sessionStatus === 'connecting' || sessionStatus === 'pending_biometric' || sessionStatus === 'authenticated'}
                     >
                         Start Session
                     </button>
@@ -115,18 +75,26 @@ function Home() {
                     >
                         End Session
                     </button>
+
+                    {sessionStatus === 'pending_biometric' && (
+                        <button
+                            className="btn btn-success"
+                            onClick={handleBiometricDone}
+                            style={{ marginLeft: '10px' }}
+                        >
+                            ✅ Done with Biometric
+                        </button>
+                    )}
                 </div>
 
                 {biometricUrl && (
                     <div className="biometric-section">
                         <h3>🔐 Biometric Authentication Required</h3>
-                        <p>Please complete biometric verification:</p>
+                        <p>1. Click the button below to complete biometric verification in a new tab.</p>
                         <button className="btn btn-secondary" onClick={openBiometricLink}>
                             🔗 Open Biometric Verification
                         </button>
-                        <p className="help-text">
-                            After completing biometric verification in the new tab, this page will automatically detect success.
-                        </p>
+                        <p>2. After completing verification, come back here and click "Done with Biometric" above.</p>
                     </div>
                 )}
 

@@ -15,6 +15,8 @@ chatbot_bp = Blueprint('chatbot', __name__)
 # Ensure GROQ_API_KEY is available in environment variables
 client = Groq(api_key=os.environ.get("GROQ_API_KEY"))
 
+logger.error(os.environ.get("GROQ_API_KEY"))
+
 def get_datasets_func(session_id):
     """Retrieve available datasets for the current ACE session."""
     session_data = get_session(session_id)
